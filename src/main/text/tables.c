@@ -309,6 +309,8 @@ const TextboxGlyphSpacing g_TextboxGlyphSpacingJapanese[60] = {
     {2,10},{3,10},{1,11},{1,11},{4,9},{4,9},{1,11},{4,9},{1,12},{1,11},{2,11},{1,10},
     {2,11},{3,10},{2,11},{3,10},{1,11},{1,11},{0,12},{1,11},{1,11},{2,10},{4,8},{1,5},
 };
+const TextboxGlyphSpacing *g_TextboxDiscGlyphWidths = g_TextboxGlyphSpacing;
+unsigned g_TextboxDiscGlyphCount = sizeof g_TextboxGlyphSpacing / sizeof *g_TextboxGlyphSpacing;
 const TextboxGlyphSpacing *g_TextboxGlyphWidths = g_TextboxGlyphSpacing;
 unsigned g_TextboxGlyphCount = sizeof(g_TextboxGlyphSpacing) / sizeof(*g_TextboxGlyphSpacing);
 

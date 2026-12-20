@@ -13,14 +13,16 @@
 #define PE_FONT_CELL 12
 #define PE_FONT_COLUMNS 21
 #define PE_FONT_CODES 77                /* codes 0x00-0x4C are letters; the rest of the page stays */
+#define PE_FONT_PTBR_CODES 155          /* the validated PT-BR disc's extended page */
 #define PE_FONT_SPACE 0x0F
 #define PE_FONT_SPACE_ADVANCE 12        /* the box takes 7 off it between words: 5 pixels */
 
 typedef struct PeFontSheet {
-    unsigned char cells[PE_FONT_CODES][PE_FONT_CELL * PE_FONT_CELL]; /* 0 empty, 1 stroke, 2 shadow (read) */
-    unsigned char advance[PE_FONT_CODES];                            /* dialogue box */
-    unsigned char metric[PE_FONT_CODES];    /* menus: drawn width << 4 | first column; 0 keeps the game's */
-    unsigned char has[PE_FONT_CODES];       /* the cell is written; an empty one keeps the page's */
+    unsigned codes;
+    unsigned char cells[PE_FONT_PTBR_CODES][PE_FONT_CELL * PE_FONT_CELL]; /* empty, white, shadow, gold */
+    unsigned char advance[PE_FONT_PTBR_CODES];                           /* dialogue box */
+    unsigned char metric[PE_FONT_PTBR_CODES];  /* menus: drawn width << 4 | first column */
+    unsigned char has[PE_FONT_PTBR_CODES];     /* an empty cell keeps the page's */
 } PeFontSheet;
 
 /* From 32-bit pixels, R, G, B, A in byte order. Returns 0, or -1 for a picture of the wrong size
@@ -35,6 +37,6 @@ void pe_font_sheet_write(const PeFontSheet *sheet, unsigned char *pixels, unsign
 /* Copy the letter cells of a 4-bit page as they are (any pixel value), so writing them back puts
  * the page's own letters back exactly, empty cells too. Widths are not read: the game keeps its own
  * tables. */
-void pe_font_sheet_take(const unsigned char *pixels, unsigned stride, PeFontSheet *out);
+void pe_font_sheet_take(const unsigned char *pixels, unsigned stride, unsigned codes, PeFontSheet *out);
 
 #endif

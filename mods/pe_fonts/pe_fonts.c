@@ -123,7 +123,7 @@ static int fonts_init(void) {
 
     pe_menu_begin("Font");
     pe_menu_top_page("Font", "Change the letters of the game's text.", 0);
-    pe_menu_register_live_choice(0, "Font", "Original is the game's own; the others come from mods/fonts/.",
+    pe_menu_register_live_choice(0, "Font", "Use Plain Sans PT-BR with the translated Brazilian discs.",
                                  s_names, s_font_count + 1, font_get, font_set);
     pe_menu_begin(0);
     return 0;

@@ -19,6 +19,8 @@ unsigned char g_TextboxKernGlyph0F;
 static TextboxGlyphSpacing s_widths[241];
 const TextboxGlyphSpacing *g_TextboxGlyphWidths = s_widths;
 unsigned g_TextboxGlyphCount = 78;
+const TextboxGlyphSpacing *g_TextboxDiscGlyphWidths = s_widths;
+unsigned g_TextboxDiscGlyphCount = 78;
 /* The USA release unless a case sets the Japanese one (pe1/pe_image.h); the Japanese spacing of
  * codes 10-4B, a stand-in with every pair different. */
 u8 g_GameRegion;
@@ -797,6 +799,35 @@ static void test_japanese(void) {
     g_GameRegion = 0;
 }
 
+static void test_translated_disc_dialogue(void) {
+    static const u8 car_word[] = {0xC3, 0xE5, 0xE3, 0xD5, 0xE5, 0xFF};
+    static const u8 unknown[] = {0xE0, 0xF8};
+    static const char expected[] = "Museu";
+    unsigned original_count = g_TextboxGlyphCount;
+    PeTextItem item;
+
+    g_TextboxDiscGlyphCount = g_TextboxGlyphCount = 155;
+    assert(PeText_Read(PE_TEXT_DIALOGUE, car_word, sizeof car_word, 1, &item) == 5);
+    assert(item.count == 5 && !item.stop);
+    int pen = 0;
+    for (unsigned i = 0; i < item.count; ++i) {
+        const PeTextLetter *letter = &item.letter[i];
+        assert(letter->letter == (u8)expected[i] && letter->code == PeText_GameCode((u8)expected[i]));
+        assert(letter->x == pen - s_widths[letter->code].left);
+        pen += letter->advance;
+    }
+    assert(item.advance == pen);
+    assert(PeText_Read(PE_TEXT_DIALOGUE, car_word + 5, 1, 1, &item) == 0);
+    assert(PeText_Read(PE_TEXT_DIALOGUE, car_word, 1, 1, &item) == 1);
+    assert(item.letter[0].letter == '?' && !item.stop);
+    assert(PeText_Read(PE_TEXT_DIALOGUE, unknown, sizeof unknown, 1, &item) == 1);
+    assert(item.letter[0].letter == '?' && !item.stop);
+    assert(PeText_Read(PE_TEXT_DIALOGUE, unknown + 1, 1, 1, &item) == 0);
+
+    g_TextboxDiscGlyphCount = 78;
+    g_TextboxGlyphCount = original_count;
+}
+
 int main(int argc, char **argv) {
     unsigned i, cases;
     for (i = 0; i < sizeof s_metrics; ++i) s_metrics[i] = (unsigned char)next_random();
@@ -806,6 +837,7 @@ int main(int argc, char **argv) {
     }
     s_hooks = 0;                     /* the game's own text, no pack: as the old code drew it */
     test_dialogue();
+    test_translated_disc_dialogue();
     test_menu();
     s_hooks = 1;
     test_menu_digits();

@@ -812,6 +812,10 @@ extern int pe_mod_state_panel_closed(void);
 extern int pe_main_menu_state_empty(void);
 extern int pe_present_state_empty(void);
 extern int pe_save_state_idle(void);
+#if defined(PE_WINDOWS_SAVE_STATES) && defined(PE_HAVE_QUICKSAVE)
+extern int pe_quicksave_state_idle(void);
+enum { PE_CHECKPOINT_QUICKSAVE = 1u << 5 };
+#endif
 #if PE_NATIVE_STATE_ASSISTS
 extern int pe_assists_state_options(uint32_t [3]);
 #endif
@@ -835,8 +839,13 @@ static char s_state_blocker_text[128];
 int pe_mod_state_options(uint32_t out[4]){s_state_blocker=0;s_state_blocker_mod=0;
 #define STATE_DENY(reason) do{s_state_blocker=(reason);return 0;}while(0)
  if(!out||!s_started)STATE_DENY(1);if(s_call_depth||s_current_mod)STATE_DENY(2);if(!pe_mod_state_panel_closed())STATE_DENY(3);if(!pe_save_state_idle())STATE_DENY(4);
+#ifndef PE_WINDOWS_SAVE_STATES
  for(int i=0;i<s_manage_count;i++){const char *id=s_mods[i]->id;if(strcmp(id,"pe_assists")&&strcmp(id,"pe_qol")&&strcmp(id,"pe_rebalance")&&strcmp(id,"pe_economy")&&strcmp(id,"pe_collection"))STATE_DENY(5);}
+#endif
  for(int i=0;i<s_handler_count;i++)if(s_handlers[i].active&&s_handlers[i].mod_id){const char *id=s_handlers[i].mod_id;if(strcmp(id,"host")&&strcmp(id,"menu")&&strcmp(id,"present")&&strcmp(id,"pe_assists")
+#if defined(PE_WINDOWS_SAVE_STATES) && defined(PE_HAVE_QUICKSAVE)
+ &&strcmp(id,"pe_quicksave")
+#endif
 #if PE_NATIVE_STATE_QOL
  &&strcmp(id,"pe_qol")
 #endif
@@ -854,6 +863,17 @@ int pe_mod_state_options(uint32_t out[4]){s_state_blocker=0;s_state_blocker_mod=
  if(!s_boot_all||!s_all_on)STATE_DENY(6);
  for(int i=0;i<s_manage_count;i++)if(s_mod_on[i]!=s_boot_mod_on[i])STATE_DENY(10);
  unsigned mask=0;for(int i=0;i<s_running_count;i++){if(!strcmp(s_running[i]->id,"pe_assists"))mask|=1u;
+#if defined(PE_WINDOWS_SAVE_STATES) && defined(PE_HAVE_QUICKSAVE)
+ else if(!strcmp(s_running[i]->id,"pe_quicksave")){
+    if(!pe_quicksave_state_idle())STATE_DENY(14);
+    mask|=PE_CHECKPOINT_QUICKSAVE;
+ }
+#endif
+#ifdef PE_WINDOWS_SAVE_STATES
+ /* The FFVII reader registers import formats at startup. It has no
+  * gameplay hooks or per-save records and never runs in a checkpoint. */
+ else if(!strcmp(s_running[i]->id,"pe_src_ff7"))continue;
+#endif
 #if PE_NATIVE_STATE_QOL
  else if(!strcmp(s_running[i]->id,"pe_qol"))mask|=2u;
 #endif
@@ -901,7 +921,7 @@ return pe_collection_checkpoint_blocker();
 #else
 return "Collection ownership is not included in this build";
 #endif
-case 11:return "Finish the Economy/Wayne menu or item-list transaction first";default:return "Assist settings are invalid";}}
+case 11:return "Finish the Economy/Wayne menu or item-list transaction first";case 14:return "Wait for the Quick save or Quick load to finish";default:return "Assist settings are invalid";}}
 int pe_mod_state_walk(const unsigned char *in,unsigned char *out,size_t bytes,int apply){
  if(bytes!=PE_MOD_STATE_BYTES||(!in&&!out))return 0;uint32_t exact[4];if(!pe_mod_state_options(exact))return 0;
  if(apply&&(!in||!pe_mod_state_walk(in,0,bytes,0)))return 0;

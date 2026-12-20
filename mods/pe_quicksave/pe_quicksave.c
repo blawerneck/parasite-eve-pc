@@ -52,6 +52,14 @@ enum { PE_NONE, PE_SAVE, PE_LOAD };
 static int s_slot, s_pending, s_hotkeys = 1;
 static bool s_keys_down[3];
 
+#ifdef PE_WINDOWS_SAVE_STATES
+/* Keyboard latches and the selected slot belong to the host. A queued card
+ * save or load must finish before a gameplay snapshot can run. */
+int pe_quicksave_state_idle(void) {
+    return s_pending == PE_NONE;
+}
+#endif
+
 static void pe_slot_path(char *out, size_t size, int slot) {
     char name[32];
     snprintf(name, sizeof name, PE_JAPAN ? "quicksave_jp_%d.pec" : "quicksave_%d.pec", slot);   /* own slots per release */

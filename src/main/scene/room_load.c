@@ -3,6 +3,7 @@
 #endif
 #if PE_NATIVE_STATE_CPU_COMPONENTS
 #include "pe_state_assets.h"
+#include "pe_state_theater.h"
 #endif
 #include "common.h"
 #ifdef PE_PS5_GPU_NATIVE
@@ -832,6 +833,9 @@ static void SceneRoom_ResetRoomOverlayState(int room_number)
 
 static void SceneRoom_InstallAndResetScriptDescriptor(int room_number, unsigned int slot, const void *native)
 {
+#if PE_NATIVE_STATE_CPU_COMPONENTS
+    PeStateTheater_NativeEffectChanged();
+#endif
     if (slot < 85) {
         g_PmCmdHandlerTable[slot] = (void *)native;
     } else {
@@ -1029,6 +1033,9 @@ const void *SceneRoom_ScriptSlot(unsigned int slot)
 
 void SceneRoom_SetScriptSlot(unsigned int slot, const void *native)
 {
+#if PE_NATIVE_STATE_CPU_COMPONENTS
+    PeStateTheater_NativeEffectChanged();
+#endif
     if (slot < 85) g_PmCmdHandlerTable[slot] = (void *)native;
     else if (slot < 85 + 104) g_FieldFxTaskPrograms[slot - 85] = (void *)native;
 }

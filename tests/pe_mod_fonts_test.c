@@ -63,10 +63,11 @@ static void test_round_trip(const PeFontSheet *font) {
     srand(7);
     for (unsigned i = 0; i < sizeof page; ++i) page[i] = (unsigned char)rand();
     memcpy(before, page, sizeof page);
-    pe_font_sheet_take(page, 128, &game);
+    pe_font_sheet_take(page, 128, font->codes, &game);
     pe_font_sheet_write(font, page, 128);
     assert(memcmp(page, before, sizeof page) != 0);
-    const unsigned past = (PE_FONT_CODES / PE_FONT_COLUMNS + 1) * PE_FONT_CELL * 128;
+    const unsigned rows = (font->codes + PE_FONT_COLUMNS - 1) / PE_FONT_COLUMNS;
+    const unsigned past = rows * PE_FONT_CELL * 128;
     assert(!memcmp(page + past, before + past, sizeof page - past));   /* rows below the letters */
     pe_font_sheet_write(&game, page, 128);
     assert(!memcmp(page, before, sizeof page));
@@ -100,6 +101,11 @@ static void test_shipped(const char *dir) {
         assert(sheet.advance[PE_FONT_SPACE] > 0);
         if (!SDL_strcasecmp(files[i], "Pixel_Sans.png")) {
             shipped = 1;
+            test_round_trip(&sheet);
+        } else if (!SDL_strcasecmp(files[i], "Plain_Sans_PT-BR.png")) {
+            assert(sheet.codes == PE_FONT_PTBR_CODES);
+            assert(sheet.has[0x58] && !sheet.has[0x87]);
+            assert(memchr(sheet.cells[0x5d], 3, sizeof sheet.cells[0x5d]));
             test_round_trip(&sheet);
         }
         SDL_DestroySurface(image);

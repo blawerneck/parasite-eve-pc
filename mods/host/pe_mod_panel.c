@@ -1317,7 +1317,7 @@ void pe_panel_install(void) {
 int pe_mod_state_panel_closed(void){return !s_panel.open;}
 #endif
 
-#if PE_NATIVE_STATE_CPU_COMPONENTS
+#if PE_NATIVE_STATE_CPU_COMPONENTS && defined(PE_PS5_GPU_NATIVE)
 static void (*s_native_close)(void);
 void pe_mod_panel_set_native_close(void (*callback)(void)){s_native_close=callback;}
 void pe_mod_panel_close(void){s_panel.open=0;if(s_native_close)s_native_close();}

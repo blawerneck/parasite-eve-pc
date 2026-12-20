@@ -1,4 +1,7 @@
 #include "pe1/scene_assets.h"
+#if PE_NATIVE_STATE_CPU_COMPONENTS
+#include "pe_state_theater.h"
+#endif
 
 static inline void Unload(int index) {
     SceneAssetHandler *handler = g_PmCmdHandlerTable[index];
@@ -11,6 +14,9 @@ int Asset_UnloadTableEntries(void) {
     Pe1GameState *state = &g_GameState;
     int i;
     if (!g_PmCmdHandlerTable) return -1;
+#if PE_NATIVE_STATE_CPU_COMPONENTS
+    PeStateTheater_NativeEffectChanged();
+#endif
 
     if (g_GameStateFlags & 0x80) {
         if (!state->loaded_scene_assets) return -1;

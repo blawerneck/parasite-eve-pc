@@ -5908,11 +5908,24 @@ shutdown:
 
 
 #if PE_NATIVE_STATE_CPU_COMPONENTS
+#ifdef PE_WINDOWS_SAVE_STATES
+#include "windows_state_ui.h"
+#else
 #include "state_ui.h"
+#endif
 /* Scoped addon only: merge into manager's latest boot main, never replace it.
  * Platform GPU metadata separately rejects every paused modal/focus/background. */
 unsigned CPE_StateHostReasonBits(void){
-#if defined(PE_PS5_GPU_NATIVE) && defined(PE_MODS)
+#if defined(PE_WINDOWS_SAVE_STATES)
+    unsigned bits = 0;
+    if (s_overlayState.open) bits |= 4u;
+    if (!host_options.enabled) bits |= 32u;
+    if (Psyz_AudioIsPaused()) bits |= 128u;
+    if (g_BootHostControlAt || g_BootHostVBlankLimit || g_BootHostPadEventCount ||
+        g_BootHostHealthEventCount) bits |= 256u;
+    if (!pe_mod_state_idle()) bits |= 4096u;
+    return bits;
+#elif defined(PE_PS5_GPU_NATIVE) && defined(PE_MODS)
     extern int pe_mod_state_idle(void);unsigned bits=0;
     const char *headless=SDL_GetEnvironmentVariable(SDL_GetEnvironment(),"PSYZ_HEADLESS");
     if(headless&&headless[0]&&strcmp(headless,"0"))bits|=1u;

@@ -10,6 +10,11 @@
 #include "pe1/psyq_libc.h"
 #include "pe1/scene_assets.h"
 #include "pe1/scene_room_load.h"
+#if PE_NATIVE_STATE_CPU_COMPONENTS
+#include "pe_state_theater.h"
+#else
+#define PeStateTheater_NativeEffectChanged() ((void)0)
+#endif
 
 #include "../../overlays/menu_memcard/menu_memcard_glint.h"
 #include "../../overlays/menu_memcard/menu_memcard_pulse.h"
@@ -61,6 +66,7 @@ int Pm_FreeSlot(int slot) {
     }
     entry = SlotHeader(slot);
     if (entry->command == 0x72) {
+        PeStateTheater_NativeEffectChanged();
         for (i = 0x6C; i < 0x73; i++) {
             g_FieldFxTaskPrograms[i - 85] = 0;
         }
@@ -83,6 +89,7 @@ int Scene_LoadRoomAssets(u32 command, void *owner)
     PmSlotHeader *entry;
     if (command >= 192)
         return -7;
+    PeStateTheater_NativeEffectChanged();
     if (command - 108 < 7 && !(g_GameState.flags & 0x10000)) {
         /* Native code and authored program data replace the executable bank.
          * Reset its mutable cache/state as the original cold bank load did. */
@@ -170,7 +177,8 @@ int Pm_SendCmd(int slot, int arg1, int arg2, intptr_t arg3, intptr_t arg4, intpt
         *(int *)arg4 = entry->field03;
         *(int *)arg5 = entry->ticks;
     }
-    return g_PmCmdHandlerTable[cmd]->send(entry, arg1, arg2, arg3, arg4, arg5);
+    PeStateTheater_NativeEffectChanged();
+    return handler->send(entry, arg1, arg2, arg3, arg4, arg5);
 }
 
 int Pm_SetGetState(int slot, int set, intptr_t value) {
@@ -222,6 +230,7 @@ int Pm_Start(int slot) {
         return -18;
     }
     if (handler->start != 0) {
+        PeStateTheater_NativeEffectChanged();
         return handler->start(entry);
     }
     return -1;
@@ -235,6 +244,7 @@ static inline void ClearSlot(int slot)
     if ((unsigned int)slot < 22) {
         entry = SlotHeader(slot);
         if (entry->command == 0x72) {
+            PeStateTheater_NativeEffectChanged();
             for (i = 0x6C; i < 0x73; i++) {
                 g_FieldFxTaskPrograms[i - 85] = 0;
             }
@@ -287,6 +297,7 @@ int Pm_Exec(int slot) {
         return -21;
     }
     if (handler->execute != 0) {
+        PeStateTheater_NativeEffectChanged();
         ret = handler->execute(entry);
         entry->ticks++;
         return ret;
@@ -326,6 +337,7 @@ int Pm_Stop(int slot, void *owner, int force) {
     if (handler->stop == 0) {
         return -1;
     }
+    PeStateTheater_NativeEffectChanged();
     result = handler->stop(entry);
     ClearSlot(slot);
     return result;

@@ -39,6 +39,15 @@ int PeWorld_RegisterScriptRegion(PeWorldState *s,uint32_t id,const unsigned char
 static int source_role(const void*p,size_t bytes,PeWorldSourceRole*out){unsigned id;uint32_t offset;size_t available;uint64_t epoch;if(!PeStateBankSource_Locate(p,bytes,&id,&offset,&available,&epoch))return 0;*out=(PeWorldSourceRole){id,offset,epoch};return 1;}
 static int same_source(const void*p,size_t bytes,const PeWorldSourceRole*expected){PeWorldSourceRole now;return source_role(p,bytes,&now)&&now.source==expected->source&&now.offset==expected->offset&&now.epoch==expected->epoch;}
 static int retained_bindings_known(const PeWorldState*);
+
+static int render_binding_matches(const PeWorldBinding *binding, const void *header) {
+#ifdef PE_WINDOWS_SAVE_STATES
+    /* A model-less actor may reuse a pool slot whose render header is stale.
+     * The render owner emits no packet or matrix state for such a slot. */
+    if (!binding->model) return 1;
+#endif
+    return binding->header == header;
+}
 /* Only source opcodes Set/ClearObjEntryFlag80 mutate triangle kind bit80.
  * Other bytes remain source identity; blocked bits are explicitly serialized. */
 static uint32_t collision_crc(const PeWorldState*s){uint32_t crc=~0u;const unsigned char*p=s->collisionBase;size_t bytes=(size_t)s->collisionCount*s->collisionStride;for(size_t i=0;i<bytes;i++){unsigned v=p[i];if(i%s->collisionStride==0)v&=127;crc^=v;for(unsigned j=0;j<8;j++)crc=(crc>>1)^(0xedb88320u&-(int32_t)(crc&1));}return ~crc;}
@@ -58,7 +67,7 @@ int PeWorld_BindCurrentScene(PeWorldState *s){
     return 0;
 }
 static int bound(const PeWorldState *s){uint32_t mask;if(!source_bound(s)||!s||!s->binding||s->geometryOwner!=g_GameState.geometry_state||s->resourceEpoch!=PeStateResource_Epoch()||s->assetGeneration!=PeStateAssets_Generation()||s->session!=PeStateBoundary_Session()||s->scene!=PeStateBoundary_SceneEpoch()||s->serialCounter!=g_EntitySerialCounter||s->liveCount!=g_EntityFreePoolCount||!live_mask(&mask)||mask!=s->liveMask)return 0;
-    for(unsigned i=0;i<14;i++)if(mask&(1u<<i)){const FieldActor *a=&g_EntityPool[i];const PeWorldBinding *b=&s->actor[i];if(b->type!=a->type_id||b->sub!=a->sub_id||b->state!=a->state||b->model!=a->model_state.model_header||b->header!=a->render_object.header||b->script!=a->script_base||b->frame!=a->frame_callback||b->contact!=a->contact_callback||b->serial!=a->field_sfx_id)return 0;}
+    for(unsigned i=0;i<14;i++)if(mask&(1u<<i)){const FieldActor *a=&g_EntityPool[i];const PeWorldBinding *b=&s->actor[i];if(b->type!=a->type_id||b->sub!=a->sub_id||b->state!=a->state||b->model!=a->model_state.model_header||!render_binding_matches(b,a->render_object.header)||b->script!=a->script_base||b->frame!=a->frame_callback||b->contact!=a->contact_callback||b->serial!=a->field_sfx_id)return 0;}
     for(unsigned i=0;i<10;i++)for(unsigned j=0;j<48;j++)if(s->bankRows[i][j]!=g_GameState.bank_rows[i][j])return 0;
     for(unsigned i=0;i<s->regionCount;i++)if(checksum(s->regions[i].base,s->regions[i].bytes)!=s->regions[i].crc)return 0;return 1;
 }
@@ -574,7 +583,7 @@ int PeWorld_BindLoadedScene(PeWorldState *state){
 static uint32_t native_core_id(const void*p){if(!p)return 0;if(p==(const void*)&g_AyaBattleState)return 1;for(unsigned i=0;i<7;i++)if(p==(const void*)&g_BattleEnemySlots[i].combatant)return 2+i;return UINT32_MAX;}
 static void*native_core_ptr(uint32_t id){return !id?0:id==1?(void*)&g_AyaBattleState:id<=8?(void*)&g_BattleEnemySlots[id-2].combatant:0;}
 int PeWorld_NativeActorRoles(const FieldActor*a,uint32_t*core,uint32_t*frame,uint32_t*contact){if(!a||!core||!frame||!contact||a->type_id>=13)return 0;unsigned type=a->type_id;PeScriptAsset asset;if(!PeStateAssets_Get(&asset)||type>=asset.count||a->script_base!=asset.view->offsets[type])return 0;*core=native_core_id(a->state);if(*core==UINT32_MAX)return 0;*frame=!a->frame_callback?0:a->frame_callback==g_FieldActorTypeCallbacks[type].frame?1:UINT32_MAX;*contact=!a->contact_callback?0:a->contact_callback==g_FieldActorTypeCallbacks[type].contact?1:a->contact_callback==Entity_CheckActionIdMatch?2:UINT32_MAX;return *frame!=UINT32_MAX&&*contact!=UINT32_MAX;}
-static int retained_bindings_known(const PeWorldState*s){PeScriptAsset asset;if(!PeStateAssets_Get(&asset))return 0;for(unsigned i=0;i<14;i++)if(s->liveMask&(1u<<i)){const PeWorldBinding*b=&s->actor[i];unsigned type=b->type;if(type>=13||type>=asset.count||b->sub>255||b->coreRole>8||b->frameRole>1||b->contactRole>2||native_core_ptr(b->coreRole)!=b->state||b->script!=asset.view->offsets[type]||b->model!=(type<10?g_GameState.bank_slots[type]:0)||b->header!=b->model)return 0;if((b->frameRole?g_FieldActorTypeCallbacks[type].frame:0)!=b->frame||(b->contactRole==2?Entity_CheckActionIdMatch:b->contactRole?g_FieldActorTypeCallbacks[type].contact:0)!=b->contact)return 0;if(b->action){int found=0;if(type<10)for(unsigned j=0;j<48;j++)if(b->action==s->bankRows[type][j])found=1;if(!found)return 0;}}return 1;}
+static int retained_bindings_known(const PeWorldState*s){PeScriptAsset asset;if(!PeStateAssets_Get(&asset))return 0;for(unsigned i=0;i<14;i++)if(s->liveMask&(1u<<i)){const PeWorldBinding*b=&s->actor[i];unsigned type=b->type;if(type>=13||type>=asset.count||b->sub>255||b->coreRole>8||b->frameRole>1||b->contactRole>2||native_core_ptr(b->coreRole)!=b->state||b->script!=asset.view->offsets[type]||b->model!=(type<10?g_GameState.bank_slots[type]:0)||!render_binding_matches(b,b->model))return 0;if((b->frameRole?g_FieldActorTypeCallbacks[type].frame:0)!=b->frame||(b->contactRole==2?Entity_CheckActionIdMatch:b->contactRole?g_FieldActorTypeCallbacks[type].contact:0)!=b->contact)return 0;if(b->action){int found=0;if(type<10)for(unsigned j=0;j<48;j++)if(b->action==s->bankRows[type][j])found=1;if(!found)return 0;}}return 1;}
 static int known_core(const void *p){if(!p||p==(const void *)&g_AyaBattleState)return 1;for(unsigned i=0;i<7;i++)if(p==(const void *)&g_BattleEnemySlots[i].combatant)return 1;return 0;}
 int PeWorld_ValidateTargetConstruction(const PeWorldState*s,const uint32_t types[14],uint32_t mask){if(!types||!source_bound(s)||mask!=s->liveMask||!s->constructorPlayerId||s->constructorPlayerId>14||!(mask&(1u<<(s->constructorPlayerId-1))))return 0;unsigned count=0;for(unsigned i=0;i<14;i++)if(mask&(1u<<i)){if(types[i]!=s->actor[i].type)return 0;count++;}return count==s->liveCount;}
 int PeWorld_ValidateEquivalentConstruction(const PeWorldState *s,const uint32_t types[14],uint32_t mask){

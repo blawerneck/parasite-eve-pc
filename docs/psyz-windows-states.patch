@@ -1,0 +1,52 @@
+diff --git a/psyz/src/platform/sdl3_gpu.c b/psyz/src/platform/sdl3_gpu.c
+index 519118b..660cff5 100644
+--- a/psyz/src/platform/sdl3_gpu.c
++++ b/psyz/src/platform/sdl3_gpu.c
+@@ -4998,7 +4998,10 @@ static uint32_t StateGpuPreferences(void){return (widescreen?1u:0u)|((unsigned)a
+ uint32_t Psyz_StateGpuControlBlockers(void){uint32_t bits=0;
+     if(host_clock_pause_depth)bits|=1u;if(SDL_GetAtomicInt(&quit_requested))bits|=2u;if(SDL_GetAtomicInt(&app_in_background))bits|=4u;
+     if(UseSoftwareBackend())bits|=8u;if(gpu_failed)bits|=16u;if(!device||!vram_render)bits|=32u;
+-    if(n_vertices||n_indices)bits|=64u;if(display_rgb24)bits|=128u;if(native_movie_active)bits|=256u;
++    if(n_vertices||n_indices)bits|=64u;if(display_rgb24)bits|=128u;
++#ifdef PE_PS5_GPU_NATIVE
++    if(native_movie_active)bits|=256u;
++#endif
+     if(ws_capture_active)bits|=512u;if(next_sprite_atlas||next_sprite_extension)bits|=1024u;
+     if(internal_res!=AdjustInternalRes(set_internal_res*(set_antialiasing?2u:1u)))bits|=2048u;
+     if(sprite_filtering!=set_sprite_filtering)bits|=4096u;if(antialiasing!=set_antialiasing)bits|=8192u;
+@@ -5006,8 +5009,10 @@ uint32_t Psyz_StateGpuControlBlockers(void){uint32_t bits=0;
+     if(effect_geometry_correction!=set_effect_geometry_correction)bits|=65536u;if(!Psyz_GpuDialogueStateIdle())bits|=131072u;return bits;
+ }
+ static int StateGpuControlSafe(void){return Psyz_StateGpuControlBlockers()==0;}
++#ifdef PE_PS5_GPU_NATIVE
+ extern int PeShadow_GetStyle(void); /* exact readonly optional shadow preference */
+ extern int Render_GetModelFillLighting(void); /* readonly game compatibility; never restored */
++#endif
+ static int StateGpuControlWalk(const unsigned char *in,unsigned char *out,int apply){size_t at=32;
+ #define STATE_FIELD(value,kind) do {uint64_t v=0;if(out){if(kind==5){uint32_t bits;float fl=(float)(value);memcpy(&bits,&fl,4);v=bits;}else v=(uint64_t)(value);}else v=StateGpuGet32(in+at);if(kind==6){if(out){StateGpuPut32(out+at,(uint32_t)v);StateGpuPut32(out+at+4,(uint32_t)(v>>32));}else {v|=(uint64_t)StateGpuGet32(in+at+4)<<32;if(apply)(value)=(__typeof__(value))v;}at+=8;}else {if(kind==7&&(!v||v>1024))return 0;if(kind==8&&v>1048576)return 0;if(kind==9&&v>1)return 0;if(kind==1&&v>1)return 0;if(kind==2&&v>65535)return 0;if(kind==4&&(!v||v>65536))return 0;if(kind==0&&((int32_t)v< -1048576||(int32_t)v>1048576))return 0;if(kind==5){uint32_t bits=(uint32_t)v;float fl;memcpy(&fl,&bits,4);if((bits&0x7f800000u)==0x7f800000u||fl>1048576.0f||fl< -1048576.0f)return 0;if(apply)(value)=(__typeof__(value))fl;}else if(apply)(value)=(__typeof__(value))v;if(out)StateGpuPut32(out+at,(uint32_t)v);at+=4;}}while(0)
+     STATE_FIELD(display_area.x,0);
+@@ -5079,6 +5084,7 @@ static int StateGpuControlWalk(const unsigned char *in,unsigned char *out,int ap
+     STATE_FIELD(resolution_room[1].group,0);
+     STATE_FIELD(resolution_room[1].cells,0);
+     STATE_FIELD(resolution_room[1].key,6);
++#ifdef PE_PS5_GPU_NATIVE
+     for(unsigned i=0;i<2;i++){CommittedPresentation *f=&committed_presentation[i];
+         __typeof__(ws_picture) pictures;__typeof__(resolution_room) rooms;memcpy(pictures,f->picture,sizeof pictures);memcpy(rooms,f->room,sizeof rooms);
+         STATE_FIELD(f->valid,1);STATE_FIELD(f->wide,1);STATE_FIELD(f->pal,1);STATE_FIELD(f->aspect,9);STATE_FIELD(f->x,0);STATE_FIELD(f->y,0);STATE_FIELD(f->w,0);STATE_FIELD(f->h,0);STATE_FIELD(f->horiz,0);STATE_FIELD(f->vert,0);STATE_FIELD(f->serial,6);
+@@ -5086,10 +5092,16 @@ static int StateGpuControlWalk(const unsigned char *in,unsigned char *out,int ap
+         if(apply){memcpy(f->picture,pictures,sizeof pictures);memcpy(f->room,rooms,sizeof rooms);}
+     }
+     STATE_FIELD(committed_draw_serial,6);
++#endif
+ #undef STATE_FIELD
+     /* Fixed readonly preference tail: compatibility only; never restore user preferences. */
+     if(at>960)return 0;for(;at<960;at++)if(in&&in[at])return 0;
++#ifdef PE_PS5_GPU_NATIVE
+     const uint32_t preferences[]={ (uint32_t)sprite_filtering,(uint32_t)gameplay_fill,(uint32_t)movie_presentation,(uint32_t)movie_blur_requested,(uint32_t)movie_cleanup_requested,(uint32_t)fsr1_requested,(uint32_t)fsr1_sharpness,(uint32_t)Render_GetModelFillLighting(),(uint32_t)PeShadow_GetStyle(),(uint32_t)Psyz_GpuGetFrameInterpolationRequested(),(uint32_t)Psyz_GpuGetFrameInterpolation() };
++#else
++    const uint32_t preferences[]={ (uint32_t)sprite_filtering,(uint32_t)dither_mode,
++        (uint32_t)Psyz_GpuGetFrameInterpolationRequested(),(uint32_t)Psyz_GpuGetFrameInterpolation() };
++#endif
+     for(unsigned i=0;i<sizeof preferences/sizeof preferences[0];i++,at+=4){if(in&&StateGpuGet32(in+at)!=preferences[i])return 0;if(out)StateGpuPut32(out+at,preferences[i]);}
+     for(;at<PSYZ_STATE_GPU_CONTROL_BYTES;at++)if(in&&in[at])return 0;return 1;
+ }

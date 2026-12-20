@@ -209,6 +209,9 @@ if("pe_fonts" IN_LIST PE_MOD_LIST)
 endif()
 
 add_library(pe-mods OBJECT ${pe_mod_sources} ${CMAKE_CURRENT_BINARY_DIR}/pe_mod_list.c)
+if("pe_quicksave" IN_LIST pe_enabled_mods)
+    set_property(SOURCE host/pe_mod_host.c APPEND PROPERTY COMPILE_DEFINITIONS PE_HAVE_QUICKSAVE=1)
+endif()
 target_include_directories(pe-mods PRIVATE ${PROJECT_SOURCE_DIR}/include host host/import
     "$<TARGET_PROPERTY:SDL3::SDL3,INTERFACE_INCLUDE_DIRECTORIES>")
 target_compile_definitions(pe-mods PRIVATE __psyz PE_COMBAT_PRESETS=1)

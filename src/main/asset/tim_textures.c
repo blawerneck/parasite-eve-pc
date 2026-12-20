@@ -6,6 +6,9 @@
 #include "pe1/psyq_tim.h"
 #include "pe1/render_animation_frame.h"
 #include "pe1/scene_assets.h"
+#if PE_NATIVE_STATE_CPU_COMPONENTS
+#include "pe_state_theater.h"
+#endif
 
 
 /* Native storage for the original shared PM table record. */
@@ -29,6 +32,9 @@ void Pm_InitScene(void)
     Pe1GameState *state = &g_GameState;
     int i;
     if (!(g_GameStateFlags & 0x80)) {
+#if PE_NATIVE_STATE_CPU_COMPONENTS
+        PeStateTheater_NativeEffectChanged();
+#endif
         g_PmTables.primary = state->scene_process_slots->primary;
         for (i = 0; i < 11; i++) {
             PmPrimarySlot *slot = &g_PmTables.primary[i];

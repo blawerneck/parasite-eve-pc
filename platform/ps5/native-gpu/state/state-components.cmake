@@ -3,8 +3,8 @@ option(PE_NATIVE_STATE_CPU_COMPONENTS "Build partial native CPU state components
 if(NOT PE_NATIVE_STATE_CPU_COMPONENTS)
     return()
 endif()
-if(NOT PE_PS5_GAME OR NOT TARGET parasite-eve-pc OR NOT TARGET SDL3::SDL3)
-    message(FATAL_ERROR "Native CPU components require actual PS5 game and SDL target")
+if((NOT PE_PS5_GAME AND NOT PE_WINDOWS_SAVE_STATES) OR NOT TARGET parasite-eve-pc OR NOT TARGET SDL3::SDL3)
+    message(FATAL_ERROR "Native CPU components require a supported game and SDL target")
 endif()
 # Before enabling: apply previous numeric GTE append patch and state_numeric.h,
 # and this batch's exact frame_loop + room_load ownership hooks. Source relocation is manager-owned.
@@ -24,7 +24,6 @@ target_sources(parasite-eve-pc PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/pe_state_field_models.c"
     "${CMAKE_CURRENT_LIST_DIR}/pe_state_globals.c"
     "${CMAKE_CURRENT_LIST_DIR}/pe_state_geometry.c"
-    "${CMAKE_CURRENT_LIST_DIR}/pe_state_files.c"
     "${CMAKE_CURRENT_LIST_DIR}/pe_state_actor_prepare.c"
     "${CMAKE_CURRENT_LIST_DIR}/pe_state_boundary.c"
     "${CMAKE_CURRENT_LIST_DIR}/pe_state_node_types.c"
@@ -33,6 +32,9 @@ target_sources(parasite-eve-pc PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/pe_state_assets.c"
     "${CMAKE_CURRENT_LIST_DIR}/pe_state_battle.c"
     "${CMAKE_CURRENT_LIST_DIR}/pe_state_session.c")
+if(NOT PE_WINDOWS_SAVE_STATES)
+    target_sources(parasite-eve-pc PRIVATE "${CMAKE_CURRENT_LIST_DIR}/pe_state_files.c")
+endif()
 target_include_directories(parasite-eve-pc PRIVATE "${CMAKE_CURRENT_LIST_DIR}")
 target_compile_definitions(parasite-eve-pc PRIVATE PE_NATIVE_STATE_CPU_COMPONENTS=1)
 target_link_libraries(parasite-eve-pc PRIVATE SDL3::SDL3)

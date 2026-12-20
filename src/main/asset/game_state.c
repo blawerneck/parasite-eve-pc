@@ -22,6 +22,7 @@
 #include "pe1/scene_assets.h"
 #include "pe1/scene_room.h"
 #include "pe1/script_queue.h"
+#include "pe1/textbox.h"
 
 /* Original USA archive/marker paths, now resolved directly in file images. */
 char g_PeDisc1MarkerPath[] = "\\FMV1\\PEDISC01.IDF;1";
@@ -60,6 +61,47 @@ static unsigned Asset_ExecutableRegion(const char *path)
         upper[n] = (char)(name[n] >= 'a' && name[n] <= 'z' ? name[n] - 32 : name[n]);
     upper[n] = 0;
     return !strcmp(upper, "SLPS_012.30") || !strcmp(upper, "SLPS_012.31") ? PE_REGION_JAPAN : PE_REGION_USA;
+}
+
+/* Some USA fan translations replace the original (left, right) spacing pairs with
+ * a wider table of one-byte advances. Check all four changed reads before using it.
+ * This is the same on-disc layout recognized by localization/petext/patchimport.py. */
+enum { DISC_DIALOGUE_GLYPH_COUNT = 155 };
+
+static unsigned Asset_ReadDiscDialogueWidths(PeDisc *disc, const PeDiscFile *executable,
+                                             TextboxGlyphSpacing widths[DISC_DIALOGUE_GLYPH_COUNT])
+{
+    static const struct { u32 offset; u8 bytes[4]; } signature[] = {
+        {0x284e4, {0x21, 0xb8, 0xc0, 0x00}},
+        {0x28540, {0x21, 0x18, 0x00, 0x00}},
+        {0x28fb8, {0x21, 0x18, 0x00, 0x00}},
+        {0x29074, {0x21, 0x10, 0x40, 0x00}},
+    };
+    u8 bytes[4], advances[DISC_DIALOGUE_GLYPH_COUNT];
+    for (unsigned i = 0; i < sizeof signature / sizeof *signature; ++i) {
+        if (!pe_disc_read(disc, executable, signature[i].offset, bytes, sizeof bytes) ||
+            memcmp(bytes, signature[i].bytes, sizeof bytes)) return 0;
+    }
+    if (!pe_disc_read(disc, executable, 0x81ea1, advances, sizeof advances)) return 0;
+    for (unsigned i = 0; i < sizeof advances; ++i) {
+        if (advances[i] > 16) return 0;
+        widths[i] = (TextboxGlyphSpacing){0, advances[i]};
+    }
+    return sizeof advances;
+}
+
+static void Asset_UseDiscDialogueWidths(PeDisc *disc, const PeDiscFile *executable, unsigned region)
+{
+    static TextboxGlyphSpacing translated_widths[DISC_DIALOGUE_GLYPH_COUNT];
+    const int using_disc_widths = g_TextboxGlyphWidths == g_TextboxDiscGlyphWidths;
+    unsigned count = region == PE_REGION_USA
+        ? Asset_ReadDiscDialogueWidths(disc, executable, translated_widths) : 0;
+    g_TextboxDiscGlyphWidths = count ? translated_widths : g_TextboxGlyphSpacing;
+    g_TextboxDiscGlyphCount = count ? count : sizeof g_TextboxGlyphSpacing / sizeof *g_TextboxGlyphSpacing;
+    if (using_disc_widths) {
+        g_TextboxGlyphWidths = g_TextboxDiscGlyphWidths;
+        g_TextboxGlyphCount = g_TextboxDiscGlyphCount;
+    }
 }
 
 static int Asset_ReadPeImage(PeDisc *disc, unsigned *identity, unsigned *region_out, int mount)
@@ -130,6 +172,7 @@ static int Asset_ReadPeImage(PeDisc *disc, unsigned *identity, unsigned *region_
     if(identity)*identity=flags;
     if(region_out)*region_out=region;
     if(!mount)return 0;
+    Asset_UseDiscDialogueWidths(disc, &executable, region);
     g_GameRegion = (u8)region;
     g_MemCardFilenameFormatPtr = region == PE_REGION_JAPAN ? g_MemCardFilenameFormatJapan : g_MemCardFilenameFormatUsa;
     memcpy(g_RoomSectorTable,ranges,sizeof(ranges));memcpy(g_PeImageSectorTable,sectors,sizeof(sectors));

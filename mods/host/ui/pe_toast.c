@@ -58,5 +58,6 @@ static int pe_toast_tick(void *ctx, void *user) {
 }
 
 void pe_toast_install(void) {
-    pe_hook_add(PE_HOOK_FRAME, pe_toast_tick, NULL, PE_PRIORITY_LATE, "toast");
+    /* This host overlay is transient and never changes gameplay state. */
+    pe_hook_add(PE_HOOK_FRAME, pe_toast_tick, NULL, PE_PRIORITY_LATE, "host");
 }

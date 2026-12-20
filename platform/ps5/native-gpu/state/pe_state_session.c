@@ -8,14 +8,15 @@
 #include "pe_state_checkpoint.h"
 #include "pe_state_boundary.h"
 #include <string.h>
-#include <errno.h>
 #include <SDL3/SDL.h>
 #include "psyz/state_audio.h"
 #include "psyz/state_producers.h"
+#ifndef PE_WINDOWS_SAVE_STATES
 #include "pe_state_files.h"
 #include "pe_state_portable.h"
 #include "pe_checkpoint_game.h"
 #include "pe_profile_transactions.h"
+#endif
 #include "pe_state_mod_contract.h"
 extern int CPE_StateHostIdle(void);
 extern unsigned CPE_StateHostReasonBits(void);
@@ -26,7 +27,20 @@ static int all_begin(void *ctx,uint64_t *epoch){(void)ctx;cpu_barrier=PeStateBou
 static int all_unchanged(void *ctx,uint64_t epoch){(void)ctx;return Psyz_StateKernelOwned()&&Psyz_StateAudioOwned()&&cpu_barrier.unchanged(cpu_barrier.context,epoch);}
 static void all_end(void *ctx){(void)ctx;Psyz_StateAudioEnd();Psyz_StateKernelEnd();cpu_barrier.end(cpu_barrier.context);}
 
-int PeCpuStateSession_CurrentRoomBoundary(void){uint32_t native;if(!CPE_StateHostIdle())return PE_STATE_ROOM_HOST_OR_MODS;if(!PeStateScript_TransientIdle())return PE_STATE_ROOM_MOVIE_SCRIPT;int b=PeStateCheckpoint_Boundary();if(b)return b;if(!PeStateAssets_NativeDescriptors(&native))return PE_STATE_ROOM_ASSETS;PeScriptAsset asset;if(!PeStateAssets_Get(&asset))return PE_STATE_ROOM_ASSETS;if(!PeStateTheater_RoomSupported(asset.room,native))return PE_STATE_ROOM_NATIVE_OVERLAY;return 0;}
+int PeCpuStateSession_CurrentRoomBoundary(void) {
+    if (!CPE_StateHostIdle()) return PE_STATE_ROOM_HOST_OR_MODS;
+    if (!PeStateScript_TransientIdle()) return PE_STATE_ROOM_MOVIE_SCRIPT;
+    int blocker = PeStateCheckpoint_Boundary();
+    if (blocker) return blocker;
+    uint32_t descriptors;
+    if (!PeStateAssets_NativeDescriptors(&descriptors)) return PE_STATE_ROOM_ASSETS;
+#ifndef PE_WINDOWS_SAVE_STATES
+    PeScriptAsset asset;
+    if (!PeStateAssets_Get(&asset)) return PE_STATE_ROOM_ASSETS;
+    if (!PeStateTheater_RoomSupported(asset.room, descriptors)) return PE_STATE_ROOM_NATIVE_OVERLAY;
+#endif
+    return PE_STATE_ROOM_READY;
+}
 const char *PeCpuStateSession_RoomBoundaryText(int r){switch(r){case 0:
 #if PE_NATIVE_STATE_CHANGED_COHORTS
 return "Experimental checkpoint within this launch and room; supported actor changes, unchanged settings";
@@ -70,6 +84,10 @@ static int initialize(PeCpuStateSession *s){
     if(s->topologyFailed){s->boundaryReason=17;return PE_STATE_ROLLBACK_FAILED;}
     if(s->initialized&&s->world.scene==PeStateBoundary_SceneEpoch()&&PeWorld_IsCurrent(&s->world)&&PeBattleNumeric_IsCurrent(&s->battle))return 0;
     if(s->world.scene!=PeStateBoundary_SceneEpoch())PeStateGraphArchive_Init(&s->graphArchive);
+#elif defined(PE_WINDOWS_SAVE_STATES)
+    /* Rooms can replace actors and resources in place. Bind to the current
+     * cohort, and let saved binding IDs reject snapshots of the old cohort. */
+    if (s->initialized && PeWorld_IsCurrent(&s->world) && PeBattleNumeric_IsCurrent(&s->battle)) return 0;
 #else
     if(s->initialized&&s->world.scene==PeStateBoundary_SceneEpoch())return 0;
 #endif
@@ -93,6 +111,7 @@ static int restore_components(PeCpuStateSession*s,const PeStateBarrier*barrier,c
 
 /* New file checkpoints always own a portable component. Strict runtime ownership
  * gates only the optional exact component; it never gates persistent recovery. */
+#ifndef PE_WINDOWS_SAVE_STATES
 static int portable_file(PeCpuStateSession *s,const PeStateBarrier *barrier,int mode) {
     s->portableRestored=0;
     if(CPE_StateHostReasonBits()&~4096u)return PE_STATE_BUSY;
@@ -134,19 +153,21 @@ static int portable_file(PeCpuStateSession *s,const PeStateBarrier *barrier,int 
     if(!r){s->initialized=0;s->portableRestored=1;}
     return r?PE_STATE_INVALID:0;
 }
+#endif
 static void service(void *context){
     PeCpuStateSession *s=context;int mode=s->pending,attemptedRestore=0;PeStateBarrier barrier={0,all_begin,all_unchanged,all_end};
+#ifndef PE_WINDOWS_SAVE_STATES
     if(mode==3||mode==4){
         PeState_ClearFailure();s->used=0;s->boundaryReason=0;
         s->result=portable_file(s,&barrier,mode);
         if(s->result)s->boundaryReason=s->result==PE_STATE_ROLLBACK_FAILED?17:16;
         s->output=0;s->input=0;s->scratch=0;s->pending=0;return;
     }
+#endif
     PeState_ClearFailure();s->used=0;s->boundaryReason=PeCpuStateSession_CurrentRoomBoundary();s->result=s->boundaryReason?PE_STATE_INCOMPLETE:initialize(s);
     if(s->result&&!s->boundaryReason)s->boundaryReason=PE_STATE_ROOM_OWNERS;
     if(!s->result){
-        if(mode==1||mode==3)s->result=PeState_CapturePartial(&s->registry,&barrier,&s->identity,s->output,s->outputBytes,&s->used);
-        else if(mode==4){errno=0;s->result=PeStateFiles_Read(s->stateDirectory,s->stateFile,s->output,s->outputBytes,&s->used,&s->identity);if(s->result){int error=errno;s->boundaryReason=16;SDL_Log("[native checkpoint] file_stage=read-validate result=%d errno=%d",s->result,error);}if(!s->result){attemptedRestore=1;s->result=restore_components(s,&barrier,s->output,s->used);}}
+        if(mode==1)s->result=PeState_CapturePartial(&s->registry,&barrier,&s->identity,s->output,s->outputBytes,&s->used);
         else if(mode==2){attemptedRestore=1;s->result=restore_components(s,&barrier,s->input,s->inputBytes);}
         else s->result=PE_STATE_INVALID;
     }
@@ -154,13 +175,16 @@ static void service(void *context){
     if(!s->result&&mode==1)s->result=PeStateGraphArchive_Remember(&s->graphArchive,&s->world,&s->battle,&s->identity,s->output,s->used);
 #endif
     if(s->result){PeStateFailure f=PeState_LastFailure();if(f.stage)SDL_Log("[native checkpoint] component-failure module=%u owner=%s stage=%s rollback-module=%u rollback-owner=%s rollback-stage=%s result=%d",f.module,PeState_FailureOwnerText(f.module),PeState_FailureStageText(f.stage),f.rollbackModule,PeState_FailureOwnerText(f.rollbackModule),PeState_FailureStageText(f.rollbackStage),s->result);}
-    if(attemptedRestore)pe_mod_state_after_restore();
-    if(!s->result&&mode==3){errno=0;s->result=PeStateFiles_WriteUnique(s->stateDirectory,s->output,s->used,&s->identity,s->stateFile,sizeof s->stateFile);if(s->result){int error=errno;s->boundaryReason=16;SDL_Log("[native checkpoint] file_stage=write-data-and-commit result=%d errno=%d",s->result,error);}}
-#if PE_NATIVE_STATE_CHANGED_COHORTS
-    /* Publish retained descriptors only AFTER unique data/commit pair succeeds.
-     * Failed file save cannot evict metadata for an older valid checkpoint. */
-    if(!s->result&&mode==3){s->result=PeStateGraphArchive_Remember(&s->graphArchive,&s->world,&s->battle,&s->identity,s->output,s->used);if(s->result){s->boundaryReason=18;SDL_Log("[native checkpoint] graph_archive=publish-after-commit result=%d",s->result);}}
+#ifdef PE_WINDOWS_SAVE_STATES
+    if (s->result && PeState_LastFailure().module == PE_STATE_SCENE) {
+        PeScriptAsset asset;
+        unsigned room = PeStateAssets_Get(&asset) ? asset.room : 0;
+        SDL_Log("[native checkpoint] scene room=%u reason=%u actor-mask=0x%x resource=%llu",
+                room, s->world.lastError, s->world.liveMask,
+                (unsigned long long)s->world.resourceEpoch);
+    }
 #endif
+    if(attemptedRestore)pe_mod_state_after_restore();
     if(s->result&&!s->boundaryReason)s->boundaryReason=PE_STATE_ROOM_OWNERS;
     s->output=0;s->input=0;s->scratch=0;s->pending=0;
 }
@@ -187,5 +211,7 @@ int PeCpuStateSession_RequestRestoreComponents(PeCpuStateSession *s,const unsign
 }
 int PeCpuStateSession_FullLoadAvailable(void){return 0;}
 
+#ifndef PE_WINDOWS_SAVE_STATES
 int PeCpuStateSession_RequestCaptureFile(PeCpuStateSession *s,unsigned char *out,size_t bytes,const char *directory){if(!s||!directory||!directory[0]||strlen(directory)>=sizeof s->stateDirectory)return PE_STATE_INVALID;int result=PeCpuStateSession_RequestCapture(s,out,bytes);if(result)return result;memcpy(s->stateDirectory,directory,strlen(directory)+1);s->stateFile[0]=0;s->pending=3;return 0;}
 int PeCpuStateSession_RequestRestoreComponentsFile(PeCpuStateSession *s,unsigned char *out,size_t bytes,unsigned char *scratch,size_t scratchBytes,const char *directory,const char *name){if(!s||!directory||!directory[0]||strlen(directory)>=sizeof s->stateDirectory||!name||strlen(name)!=34||!scratch||!scratchBytes||scratchBytes>PE_STATE_MAX_BYTES)return PE_STATE_INVALID;int result=PeCpuStateSession_RequestCapture(s,out,bytes);if(result)return result;memcpy(s->stateDirectory,directory,strlen(directory)+1);memcpy(s->stateFile,name,35);s->scratch=scratch;s->scratchBytes=scratchBytes;s->pending=4;return 0;}
+#endif

@@ -55,6 +55,9 @@ extern u8 g_TextboxDrawnThisFrame;
 
 /* USA has 78 variable-width base glyphs; extended glyphs use fixed cells. */
 extern TextboxGlyphSpacing g_TextboxGlyphSpacing[78];
+/* The mounted disc's spacing, restored when a language pack is removed. */
+extern const TextboxGlyphSpacing *g_TextboxDiscGlyphWidths;
+extern unsigned g_TextboxDiscGlyphCount;
 /* The spacing the dialogue box draws with: the authored table above, unless a mod points it at a
  * longer one to draw glyphs past code 77 (codes from g_TextboxGlyphCount on stop the box). */
 extern const TextboxGlyphSpacing *g_TextboxGlyphWidths;

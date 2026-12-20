@@ -365,6 +365,26 @@ static int PackLetter(PeTextStyle style, const u8 *text, int draw, PeTextItem *i
 
 static unsigned ReadDialogue(const u8 *text, unsigned avail, int draw, PeTextItem *item) {
     unsigned b = text[0], n;
+    const int translated_disc = g_TextboxGlyphWidths == g_TextboxDiscGlyphWidths &&
+                                g_TextboxDiscGlyphCount > sizeof g_TextboxGlyphSpacing / sizeof *g_TextboxGlyphSpacing;
+    /* The Brazilian car dialogue has one word left in an older alphabet, whose
+     * cells are empty on the shipped disc. Match the whole word before remapping. */
+    if (translated_disc && b == 0xC3 && avail >= 5) {
+        static const u8 legacy[] = {0xC3, 0xE5, 0xE3, 0xD5, 0xE5};
+        static const char museum[] = "Museu";
+        if (!memcmp(text, legacy, sizeof legacy)) {
+            int pen = 0;
+            for (unsigned i = 0; i < sizeof legacy; ++i) {
+                PeTextLetter *letter = &item->letter[i];
+                if (!DialogueNative((unsigned)PeText_GameCode(museum[i]), 1, letter)) return 0;
+                letter->x += (s16)pen;
+                pen += letter->advance;
+            }
+            item->bytes = item->count = sizeof legacy;
+            item->width = item->advance = pen;
+            return item->bytes;
+        }
+    }
     if (avail >= 4 && b == 0xF1) {
         unsigned id = StretchId(text, avail);
         if (id != ~0u && Stretch(PE_TEXT_DIALOGUE, id, draw, item)) return item->bytes;
@@ -402,7 +422,14 @@ static unsigned ReadDialogue(const u8 *text, unsigned avail, int draw, PeTextIte
         item->bytes = 1;
         item->count = 0;
         item->advance = item->width = 0;
-        if (!DialogueNative(b, 1, &item->letter[0])) { item->stop = 1; return 1; }
+        if (!DialogueNative(b, 1, &item->letter[0])) {
+            /* Let translated dialogue reach its real end command even when
+             * the patch left an unmapped printable code in the text. */
+            if (!translated_disc || b >= 0xF1 || !DialogueNative(0x2C, 1, &item->letter[0])) {
+                item->stop = 1;
+                return 1;
+            }
+        }
         One(item, 1, item->letter[0].advance);
         return 1;
     }

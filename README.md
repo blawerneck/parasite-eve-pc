@@ -7,6 +7,41 @@ A native PC port of Parasite Eve, built from the original game code with
 
 ![Parasite Eve running in the native port](docs/images/gameplay.png?v=3)
 
+## Christmas Edition · Especial de Natal em PT-BR
+
+Este branch do **Breno & Bruno Gameplay** adapta o [projeto de Chris Hasiński e colaboradores](https://github.com/khasinski/parasite-eve-pc) para jogar com a [tradução brasileira da equipe P.O.B.R.E.](https://romhackers.org/traducoes/console/playstation/parasite-eve-po.b.r.e), com romhack de Rafael Quinalha. O port nativo, os cenários HD e o mod de Quick Save já fazem parte do projeto original. As instruções em inglês abaixo continuam disponíveis em [Play](#play).
+
+### Como jogar em português
+
+1. Use suas próprias imagens dos dois discos norte-americanos. Aplique o patch da P.O.B.R.E. conforme as instruções da equipe. Os dados do jogo e a tradução são distribuídos separadamente deste código.
+2. Use uma compilação deste branch. Selecione os dois discos traduzidos no jogo ou abra **Esc → Discs**. Mantenha cada CUE junto do BIN correspondente. Os downloads do projeto original podem ter recursos diferentes.
+3. Comece com a fonte do jogo. Se quiser outra aparência, abra **F1 → Manage mods**, habilite o mod de fontes e escolha **Plain Sans PT-BR** em **Font**. A fonte é opcional. Trocar a fonte por si só não traduz o jogo.
+
+### O que mudou para o PT-BR
+
+- O carregador reconhece o formato dos discos traduzidos compatíveis e lê as larguras de 155 caracteres. Isso preserva o espaçamento de letras acentuadas em diálogos e menus.
+- O renderizador trata a sequência antiga que escrevia **Museu** na conversa do carro. Um caractere imprimível desconhecido em um diálogo traduzido pode usar um substituto em vez de interromper a frase.
+- A fonte [Plain Sans PT-BR](mods/fonts/README.txt) inclui acentos e letras douradas. O [gerador](localization/build_ptbr_font.py) usa os dois CUEs traduzidos para recriar a folha de caracteres. A imagem pronta já está no repositório.
+
+A compatibilidade foi trabalhada para a tradução indicada acima. Outras traduções não foram validadas. Para relatar um problema, informe o disco, o dia, a sala, a fonte e o texto que aparecia na tela. Evite anexar imagens dos discos.
+
+### Estados experimentais no Windows
+
+A opção de compilação `PE_WINDOWS_SAVE_STATES` vem **desligada por padrão**. Requer Windows, mods e o renderizador SDL GPU. Na compilação experimental, abra **Save states**, ative **Enabled** e escolha um dos dez slots. **F5** captura e **F9** tenta restaurar.
+
+Os estados ficam na memória e expiram ao fechar o jogo. A restauração exige a mesma visita à sala e a mesma configuração de recursos. Uma transição ou operação de Quick Save pendente pode bloquear a solicitação. Confira **Last operation**. Ainda há limitações de estabilidade. Mantenha saves normais para preservar o progresso entre sessões.
+
+Para compilar **apenas essa variante experimental**, use o PsyZ fixado pelo submódulo (`42bda90`). Em um clone novo com submódulos inicializados, execute na raiz do projeto, uma vez, antes de configurar o CMake:
+
+```sh
+git -C third_party/psyz apply --check ../../docs/psyz-windows-states.patch
+git -C third_party/psyz apply ../../docs/psyz-windows-states.patch
+```
+
+O [patch do PsyZ](docs/psyz-windows-states.patch) isola as referências específicas de PS5 no código de captura da GPU. Se a alteração já estiver aplicada, pule essa etapa. Acrescente `-DPE_WINDOWS_SAVE_STATES=ON -DPE_MODS=ON -DPSYZ_RENDERER=sdl3_gpu` à configuração normal do projeto. A compatibilidade de texto PT-BR independe dessa opção.
+
+Com `BUILD_TESTING=ON`, os testes específicos são `text-render`, `mod-fonts` e `windows-state-transaction` (Windows). Eles cobrem renderização, fontes e recuperação após falha de restauração. A estabilidade em todas as salas ainda precisa de testes de gameplay.
+
 ## Play
 
 Download the game from [GitHub Releases](https://github.com/khasinski/parasite-eve-pc/releases).

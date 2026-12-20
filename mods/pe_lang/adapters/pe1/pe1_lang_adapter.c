@@ -168,8 +168,8 @@ static void install_widths(void) {
 
 /* The game's own widths and metrics back. */
 static void remove_widths(void) {
-    g_TextboxGlyphWidths = g_TextboxGlyphSpacing;
-    g_TextboxGlyphCount = sizeof g_TextboxGlyphSpacing / sizeof *g_TextboxGlyphSpacing;
+    g_TextboxGlyphWidths = g_TextboxDiscGlyphWidths;
+    g_TextboxGlyphCount = g_TextboxDiscGlyphCount;
     if (s_metrics_saved && g_ResidentDataPack.directory.glyphMetrics) {
         unsigned char *metrics = &g_ResidentDataPack.bytes[g_ResidentDataPack.directory.glyphMetrics];
         memcpy(metrics, s_metrics_original, FONT_CODES);   /* a pack may redraw the game's letters too */

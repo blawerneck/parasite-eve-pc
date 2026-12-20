@@ -9,7 +9,14 @@ int pe_font_sheet_read(const unsigned char *rgba, unsigned width, unsigned heigh
     int any = 0;
     if ((width != 252 && width != 256) || height < 48 || height > 256 || pitch < width * 4) return -1;
     memset(out, 0, sizeof *out);
-    for (unsigned code = 0; code < PE_FONT_CODES; ++code) {
+    /* A marker in the unused bottom corner opts into the PT-BR code order.
+     * Existing PNGs can have extra rows that should continue to be ignored. */
+    const unsigned char ptbr_marker[] = {80, 84, 66, 255};
+    const unsigned char *corner = rgba + (height - 1) * pitch + (PE_FONT_COLUMNS * CELL - 1) * 4;
+    const int ptbr = height == CELL * ((PE_FONT_PTBR_CODES + PE_FONT_COLUMNS - 1) / PE_FONT_COLUMNS) &&
+                     !memcmp(corner, ptbr_marker, sizeof ptbr_marker);
+    out->codes = ptbr ? PE_FONT_PTBR_CODES : PE_FONT_CODES;
+    for (unsigned code = 0; code < out->codes; ++code) {
         const unsigned cx = code % PE_FONT_COLUMNS * CELL, cy = code / PE_FONT_COLUMNS * CELL;
         int first = -1, last = -1, marker = -1;
         for (unsigned y = 0; y < CELL; ++y) {
@@ -21,7 +28,9 @@ int pe_font_sheet_read(const unsigned char *rgba, unsigned width, unsigned heigh
                     marker = (int)x;
                     continue;
                 }
-                out->cells[code][y * CELL + x] = (p[0] * 3u + p[1] * 6u + p[2]) / 10u >= 128 ? 1 : 2;
+                unsigned value = (p[0] * 3u + p[1] * 6u + p[2]) / 10u >= 128 ? 1 : 2;
+                if (ptbr && p[0] == 255 && p[1] == 255 && p[2] == 0) value = 3;
+                out->cells[code][y * CELL + x] = (unsigned char)value;
                 if (first < 0 || (int)x < first) first = (int)x;
                 if ((int)x > last) last = (int)x;
             }
@@ -39,7 +48,7 @@ int pe_font_sheet_read(const unsigned char *rgba, unsigned width, unsigned heigh
 }
 
 void pe_font_sheet_write(const PeFontSheet *sheet, unsigned char *pixels, unsigned stride) {
-    for (unsigned code = 0; code < PE_FONT_CODES; ++code) {
+    for (unsigned code = 0; code < sheet->codes; ++code) {
         if (!sheet->has[code]) continue;
         const unsigned cx = code % PE_FONT_COLUMNS * CELL, cy = code / PE_FONT_COLUMNS * CELL;
         for (unsigned i = 0; i < CELL * CELL; ++i) {
@@ -51,9 +60,10 @@ void pe_font_sheet_write(const PeFontSheet *sheet, unsigned char *pixels, unsign
     }
 }
 
-void pe_font_sheet_take(const unsigned char *pixels, unsigned stride, PeFontSheet *out) {
+void pe_font_sheet_take(const unsigned char *pixels, unsigned stride, unsigned codes, PeFontSheet *out) {
     memset(out, 0, sizeof *out);
-    for (unsigned code = 0; code < PE_FONT_CODES; ++code) {
+    out->codes = codes == PE_FONT_PTBR_CODES ? codes : PE_FONT_CODES;
+    for (unsigned code = 0; code < out->codes; ++code) {
         const unsigned cx = code % PE_FONT_COLUMNS * CELL, cy = code / PE_FONT_COLUMNS * CELL;
         out->has[code] = 1;
         for (unsigned i = 0; i < CELL * CELL; ++i) {

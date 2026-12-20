@@ -32,3 +32,9 @@ Plain Sans
   tools/fonts/font_sheet.py (threshold 80) and the same one-pixel shadow. Copyright 2017 IBM Corp.,
   with Reserved Font Name "Plex". Licensed under the SIL Open Font License, Version 1.1; the full
   text is in OFL-IBMPlex.txt beside it. As a changed font it goes by another name, not "Plex".
+
+Plain Sans PT-BR
+- Use this option with the compatible Brazilian translated discs. The extended sheet keeps the
+  translation's existing dialogue and menu widths, accented letters, and gold text.
+- Regenerate it with localization/build_ptbr_font.py, passing the local translated CUE files.
+  The sheet contains newly drawn IBM Plex Sans glyphs under the same licence as Plain Sans.
